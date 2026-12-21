@@ -58,10 +58,33 @@ async def _handle_event(event: dict) -> None:
         return
 
     url = extract_tiktok_url(text)
-    if not url or not is_tiktok_url(url):
-        # Not a TikTok link; ignore or give gentle hint. Keep silent to avoid spam.
+    if url and is_tiktok_url(url):
+        await _handle_tiktok_link(reply_token, line_user_id, url)
         return
 
+    # Simple rich-menu text commands
+    if text == "ส่งลิงก์ TikTok":
+        await reply_text(reply_token, "ส่งลิงก์สินค้า TikTok มาได้เลยค่ะ เดี๋ยวระบบจะสร้างลิงก์แอฟฟิลิเอตให้")
+        return
+    if text == "เช็กแต้ม":
+        await _handle_check_points(reply_token, line_user_id)
+        return
+    if text == "เคลมออเดอร์":
+        await reply_text(reply_token, "พิมพ์เลข Order ID (ตัวอย่าง: 1234567890) เพื่อเคลมแต้มได้เลยค่ะ")
+        return
+    if text == "แลกของรางวัล":
+        await reply_text(reply_token, "เมนูแลกของรางวัลกำลังเตรียมเปิดใช้งานเร็วๆ นี้ค่ะ ตอนนี้ยังสะสมแต้มได้ต่อเนื่อง")
+        return
+
+    # If user sends an order-id-like number, try to claim
+    if text.isdigit() and 8 <= len(text) <= 30:
+        await _handle_claim_order(reply_token, line_user_id, text)
+        return
+
+    # Otherwise keep silent to avoid spam.
+
+
+async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> None:
     normalized = await normalize_tiktok_link(url)
 
     db = SessionLocal()
@@ -90,3 +113,54 @@ async def _handle_event(event: dict) -> None:
         reply_token,
         f"รับลิงก์แล้วค่ะ{product_note} กำลังสร้างลิงก์แอฟฟิลิเอตให้ เดี๋ยวส่งกลับมาให้นะคะ (งาน #{job_id})",
     )
+
+
+async def _handle_check_points(reply_token: str, line_user_id: str) -> None:
+    from app.services.coin_service import get_balance
+
+    db = SessionLocal()
+    try:
+        user = _get_or_create_user(db, line_user_id)
+        balance = get_balance(db, user.id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to check points")
+        await reply_text(reply_token, "ขออภัย เช็กแต้มไม่สำเร็จชั่วคราว ลองใหม่อีกครั้งนะคะ")
+        return
+    finally:
+        db.close()
+
+    await reply_text(
+        reply_token,
+        f"ยอดแต้มของคุณ\n- ใช้ได้แล้ว: {balance['available_coins']} แต้ม\n- รอยืนยัน: {balance['pending_coins']} แต้ม",
+    )
+
+
+async def _handle_claim_order(reply_token: str, line_user_id: str, order_id: str) -> None:
+    from app.services.order_service import claim_order_by_id
+
+    db = SessionLocal()
+    try:
+        user = _get_or_create_user(db, line_user_id)
+        claim = claim_order_by_id(db, user, order_id)
+        db.commit()
+        status = claim.status
+        note = claim.note or ""
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to claim order")
+        await reply_text(reply_token, "ขออภัย เคลมออเดอร์ไม่สำเร็จชั่วคราว ลองใหม่อีกครั้งนะคะ")
+        return
+    finally:
+        db.close()
+
+    if status == "matched":
+        msg = f"เคลมออเดอร์ {order_id} สำเร็จแล้วค่ะ ระบบจะคำนวณแต้มให้"
+    elif status == "pending":
+        msg = f"รับคำขอเคลมออเดอร์ {order_id} แล้วค่ะ ถ้าพบออเดอร์ในระบบจะจับคู่ให้อัตโนมัติ"
+    elif status == "duplicate":
+        msg = f"ออเดอร์ {order_id} นี้ถูกเคลมไว้แล้วค่ะ"
+    else:
+        msg = f"เคลมออเดอร์ {order_id} ไม่สำเร็จค่ะ {note}".strip()
+    await reply_text(reply_token, msg)
