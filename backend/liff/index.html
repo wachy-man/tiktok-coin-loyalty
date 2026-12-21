@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>จักรวาลนายแว่น — TikTok Coin Loyalty</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body { background: #0B1120; color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif; }
+    .card { background: linear-gradient(145deg, #111C33, #0F172A); border: 1px solid rgba(148, 163, 184, 0.16); }
+    .tab-active { background: #06B6D4; color: #0B1120; font-weight: 700; }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+  <!-- Header -->
+  <header class="sticky top-0 z-20 backdrop-blur bg-[#0B1120]/90 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+    <div>
+      <h1 class="text-base font-bold text-cyan-400">จักรวาลนายแว่น Coin</h1>
+      <p id="userSubtitle" class="text-xs text-slate-400">กำลังเชื่อมต่อบัญชี LINE...</p>
+    </div>
+    <button onclick="refreshAll()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+      รีเฟรช
+    </button>
+  </header>
+
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+    <!-- Demo / fallback notice (only shown outside LINE) -->
+    <div id="demoBanner" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200">
+      <div class="font-semibold mb-1">โหมดพรีวิวบนเบราว์เซอร์</div>
+      <div class="flex gap-2 items-center">
+        <input id="demoUserInput" type="text" placeholder="LINE User ID (เช่น demo-user-1)"
+          class="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white" />
+        <button onclick="applyDemoUser()" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold">ใช้งาน</button>
+      </div>
+    </div>
+
+    <!-- Balance Cards -->
+    <section class="grid grid-cols-2 gap-3">
+      <div class="card rounded-2xl p-4 border-emerald-500/30">
+        <div class="text-xs text-emerald-300 font-medium">แต้มพร้อมใช้ (Available)</div>
+        <div id="availCoins" class="text-3xl font-extrabold text-white mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">ใช้แลกของรางวัลได้ทันที</div>
+      </div>
+      <div class="card rounded-2xl p-4 border-amber-500/30">
+        <div class="text-xs text-amber-300 font-medium">แต้มรอยืนยัน (Pending)</div>
+        <div id="pendCoins" class="text-3xl font-extrabold text-white mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">รอครบกำหนดคืนสินค้า</div>
+      </div>
+    </section>
+
+    <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 px-3 py-2 text-[11px] text-slate-300">
+      หมายเหตุ: Coin ใช้สำหรับแลกของรางวัลในระบบเท่านั้น ไม่สามารถถอนหรือแลกเปลี่ยนเป็นเงินสดได้
+    </div>
+
+    <!-- Tabs -->
+    <nav class="grid grid-cols-3 gap-2 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+      <button id="tab-dashboard" onclick="switchTab('dashboard')" class="tab-active py-2 rounded-lg text-xs transition">ประวัติแต้ม</button>
+      <button id="tab-claim" onclick="switchTab('claim')" class="py-2 rounded-lg text-xs text-slate-300 transition">เคลม Order ID</button>
+      <button id="tab-rewards" onclick="switchTab('rewards')" class="py-2 rounded-lg text-xs text-slate-300 transition">แลกของรางวัล</button>
+    </nav>
+
+    <!-- Tab 1: Dashboard / Ledger -->
+    <section id="panel-dashboard" class="space-y-3">
+      <h2 class="text-sm font-bold text-slate-200">ประวัติการได้รับ / ใช้แต้ม</h2>
+      <div id="ledgerList" class="space-y-2 text-sm text-slate-400">กำลังโหลด...</div>
+    </section>
+
+    <!-- Tab 2: Claim Order ID -->
+    <section id="panel-claim" class="hidden space-y-3">
+      <div class="card rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-amber-300">เคลมแต้มด้วยเลข Order ID</h2>
+        <p class="text-xs text-slate-400">
+          หลังจากสั่งซื้อสินค้า TikTok ผ่านลิงก์ของช่อง ให้นำเลขคำสั่งซื้อ (Order ID) มากรอกที่นี่เพื่อจับคู่รับแต้ม
+        </p>
+        <input id="orderIdInput" type="text" inputmode="numeric" placeholder="กรอกเลข Order ID เช่น 57681234567890"
+          class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400" />
+        <button onclick="submitClaim()" id="claimBtn"
+          class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">
+          ยืนยันเคลม Order ID
+        </button>
+        <div id="claimResult" class="hidden rounded-xl p-3 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Reward Catalog & Redemptions -->
+    <section id="panel-rewards" class="hidden space-y-4">
+      <div>
+        <h2 class="text-sm font-bold text-emerald-300 mb-2">ของรางวัลที่แลกได้</h2>
+        <div id="rewardsGrid" class="space-y-3 text-sm text-slate-400">กำลังโหลด...</div>
+      </div>
+      <div>
+        <h2 class="text-sm font-bold text-slate-200 mb-2">ประวัติการแลกของรางวัลของฉัน</h2>
+        <div id="redemptionsList" class="space-y-2 text-sm text-slate-400">ยังไม่มีรายการแลก</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Redeem Modal -->
+  <div id="redeemModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4">
+    <div class="card w-full max-w-md rounded-2xl p-5 space-y-4 border-emerald-500/40">
+      <div class="flex justify-between items-start">
+        <div>
+          <span id="modalTypeBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold"></span>
+          <h3 id="modalTitle" class="text-base font-bold text-white mt-1"></h3>
+          <p id="modalCost" class="text-xs text-cyan-300 font-semibold mt-0.5"></p>
+        </div>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+
+      <div id="shippingFields" class="hidden space-y-2.5">
+        <div class="text-xs text-amber-300 font-medium">กรอกข้อมูลสำหรับจัดส่งของรางวัล</div>
+        <input id="shipName" type="text" placeholder="ชื่อ-นามสกุลผู้รับ"
+          class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white" />
+        <input id="shipPhone" type="tel" placeholder="เบอร์โทรศัพท์"
+          class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white" />
+        <textarea id="shipAddress" rows="3" placeholder="ที่อยู่จัดส่ง (บ้านเลขที่ ตำบล อำเภอ จังหวัด รหัสไปรษณีย์)"
+          class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"></textarea>
+      </div>
+
+      <div id="modalFeedback" class="hidden rounded-xl p-3 text-xs"></div>
+
+      <div class="flex gap-2">
+        <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-sm font-semibold">ยกเลิก</button>
+        <button onclick="confirmRedeem()" id="confirmRedeemBtn"
+          class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold">ยืนยันแลก</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentUserId = "";
+    let currentDisplayName = "";
+    let selectedReward = null;
+    let cachedRewards = [];
+
+    function apiHeaders() {
+      const h = { "Content-Type": "application/json", "X-Line-User-Id": currentUserId };
+      if (currentDisplayName) h["X-Line-Display-Name"] = currentDisplayName;
+      return h;
+    }
+
+    function switchTab(name) {
+      ["dashboard", "claim", "rewards"].forEach(t => {
+        document.getElementById("panel-" + t).classList.toggle("hidden", t !== name);
+        const btn = document.getElementById("tab-" + t);
+        btn.classList.toggle("tab-active", t === name);
+        btn.classList.toggle("text-slate-300", t !== name);
+      });
+    }
+
+    async function initApp() {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get("tab");
+      if (tabParam && ["dashboard", "claim", "rewards"].includes(tabParam)) switchTab(tabParam);
+
+      let liffId = "";
+      try {
+        const cfg = await (await fetch("/api/liff/config")).json();
+        liffId = cfg.liff_id || "";
+      } catch (e) {}
+
+      if (liffId && typeof liff !== "undefined") {
+        try {
+          await liff.init({ liffId });
+          if (liff.isLoggedIn()) {
+            const prof = await liff.getProfile();
+            currentUserId = prof.userId;
+            currentDisplayName = prof.displayName || "";
+            document.getElementById("userSubtitle").textContent = "สวัสดีคุณ " + (currentDisplayName || "สมาชิก");
+            await refreshAll();
+            return;
+          } else if (liff.isInClient()) {
+            liff.login();
+            return;
+          }
+        } catch (err) {
+          console.warn("LIFF init fallback:", err);
+        }
+      }
+
+      // Browser preview / fallback mode
+      const saved = params.get("user") || localStorage.getItem("demo_line_user_id") || "demo-user-001";
+      currentUserId = saved;
+      document.getElementById("demoBanner").classList.remove("hidden");
+      document.getElementById("demoUserInput").value = saved;
+      document.getElementById("userSubtitle").textContent = "โหมดพรีวิว (" + saved + ")";
+      await refreshAll();
+    }
+
+    async function applyDemoUser() {
+      const val = document.getElementById("demoUserInput").value.trim();
+      if (!val) return;
+      currentUserId = val;
+      localStorage.setItem("demo_line_user_id", val);
+      document.getElementById("userSubtitle").textContent = "โหมดพรีวิว (" + val + ")";
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      if (!currentUserId) return;
+      await Promise.all([loadMe(), loadLedger(), loadRewards(), loadRedemptions()]);
+    }
+
+    async function loadMe() {
+      const res = await fetch("/api/liff/me", { headers: apiHeaders() });
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById("availCoins").textContent = Number(data.balance.available_coins || 0).toLocaleString();
+      document.getElementById("pendCoins").textContent = Number(data.balance.pending_coins || 0).toLocaleString();
+    }
+
+    async function loadLedger() {
+      const res = await fetch("/api/liff/ledger", { headers: apiHeaders() });
+      const el = document.getElementById("ledgerList");
+      if (!res.ok) { el.textContent = "โหลดประวัติไม่สำเร็จ"; return; }
+      const { items } = await res.json();
+      if (!items.length) {
+        el.innerHTML = '<div class="card rounded-xl p-4 text-center text-xs text-slate-400">ยังไม่มีประวัติแต้ม ส่งลิงก์ TikTok หรือเคลม Order ID เพื่อเริ่มสะสมแต้มได้เลย</div>';
+        return;
+      }
+      el.innerHTML = items.map(it => {
+        const sign = it.delta_coins >= 0 ? "+" : "";
+        const color = it.delta_coins >= 0 ? "text-emerald-400" : "text-rose-400";
+        const badge = it.bucket === "AVAILABLE"
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300">พร้อมใช้</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300">รอยืนยัน</span>';
+        const dt = it.created_at ? new Date(it.created_at).toLocaleString("th-TH") : "";
+        return `<div class="card rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-semibold text-white">${it.note || it.entry_type}</div>
+            <div class="flex items-center gap-2 mt-1">${badge}<span class="text-[10px] text-slate-400">${dt}</span></div>
+          </div>
+          <div class="text-sm font-extrabold ${color}">${sign}${Number(it.delta_coins).toLocaleString()}</div>
+        </div>`;
+      }).join("");
+    }
+
+    async function loadRewards() {
+      const res = await fetch("/api/liff/rewards");
+      const el = document.getElementById("rewardsGrid");
+      if (!res.ok) { el.textContent = "โหลดของรางวัลไม่สำเร็จ"; return; }
+      const { items } = await res.json();
+      cachedRewards = items;
+      if (!items.length) {
+        el.innerHTML = '<div class="card rounded-xl p-4 text-center text-xs text-slate-400">ยังไม่มีของรางวัลในแคตตาล็อกตอนนี้</div>';
+        return;
+      }
+      el.innerHTML = items.map(r => {
+        const isDig = r.type === "DIGITAL";
+        const badge = isDig
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/20 text-cyan-300">ดิจิทัล / รับโค้ดทันที</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300">จัดส่งถึงบ้าน</span>';
+        const out = r.stock <= 0;
+        return `<div class="card rounded-2xl p-4 flex flex-col gap-2">
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              ${badge}
+              <h3 class="text-sm font-bold text-white mt-1">${r.name}</h3>
+              <p class="text-xs text-slate-400 mt-0.5">${r.description || ""}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-base font-extrabold text-emerald-400">${Number(r.cost_coins).toLocaleString()}</div>
+              <div class="text-[10px] text-slate-400">Coin</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+            <span class="text-xs text-slate-400">คงเหลือ: <b class="text-slate-200">${r.stock}</b></span>
+            <button ${out ? "disabled" : ""} onclick="openRedeemModal(${r.id})"
+              class="px-4 py-1.5 rounded-xl text-xs font-bold ${out ? "bg-slate-700 text-slate-400 cursor-not-allowed" : "bg-emerald-500 hover:bg-emerald-400 text-slate-950"}">
+              ${out ? "หมดชั่วคราว" : "แลกเลย"}
+            </button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    async function loadRedemptions() {
+      const res = await fetch("/api/liff/redemptions", { headers: apiHeaders() });
+      const el = document.getElementById("redemptionsList");
+      if (!res.ok) return;
+      const { items } = await res.json();
+      if (!items.length) {
+        el.innerHTML = '<div class="card rounded-xl p-3 text-center text-xs text-slate-400">ยังไม่มีรายการแลกของรางวัล</div>';
+        return;
+      }
+      el.innerHTML = items.map(r => {
+        const codeHtml = r.digital_code
+          ? `<div class="mt-2 p-2 rounded-lg bg-slate-900 border border-cyan-500/40 flex items-center justify-between">
+               <code class="text-xs font-bold text-cyan-300">${r.digital_code}</code>
+               <button onclick="copyText('${r.digital_code}')" class="text-[11px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200">คัดลอก</button>
+             </div>`
+          : "";
+        return `<div class="card rounded-xl p-3">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-bold text-white">${r.reward_name}</span>
+            <span class="text-[11px] text-emerald-300 font-semibold">${r.status}</span>
+          </div>
+          <div class="text-[11px] text-slate-400 mt-0.5">ใช้ ${Number(r.coin_cost).toLocaleString()} Coin</div>
+          ${codeHtml}
+        </div>`;
+      }).join("");
+    }
+
+    async function submitClaim() {
+      const orderId = document.getElementById("orderIdInput").value.trim();
+      const box = document.getElementById("claimResult");
+      if (!orderId) return;
+      document.getElementById("claimBtn").disabled = true;
+      try {
+        const res = await fetch("/api/liff/claim-order", {
+          method: "POST",
+          headers: apiHeaders(),
+          body: JSON.stringify({ order_id: orderId }),
+        });
+        const data = await res.json();
+        box.classList.remove("hidden");
+        if (res.ok) {
+          box.className = "rounded-xl p-3 text-xs bg-emerald-500/15 border border-emerald-500/40 text-emerald-200";
+          const statusMap = {
+            matched: "จับคู่ออเดอร์สำเร็จ! แต้มเข้าสถานะรอยืนยันแล้ว",
+            duplicate: "ออเดอร์นี้เคยถูกเคลมไปแล้ว",
+            pending: "รับเลข Order ID แล้ว ระบบจะจับคู่ให้อัตโนมัติเมื่อซิงก์รายการรอบถัดไป"
+          };
+          box.textContent = statusMap[data.status] || ("สถานะ: " + data.status);
+          document.getElementById("orderIdInput").value = "";
+          await refreshAll();
+        } else {
+          box.className = "rounded-xl p-3 text-xs bg-rose-500/15 border border-rose-500/40 text-rose-200";
+          box.textContent = data.detail || "เคลมไม่สำเร็จ";
+        }
+      } finally {
+        document.getElementById("claimBtn").disabled = false;
+      }
+    }
+
+    function openRedeemModal(rewardId) {
+      selectedReward = cachedRewards.find(r => r.id === rewardId);
+      if (!selectedReward) return;
+      document.getElementById("modalTypeBadge").textContent = selectedReward.type === "DIGITAL" ? "ดิจิทัลโค้ด (รับทันที)" : "จัดส่งถึงบ้าน";
+      document.getElementById("modalTitle").textContent = selectedReward.name;
+      document.getElementById("modalCost").textContent = "ใช้ " + Number(selectedReward.cost_coins).toLocaleString() + " Coin";
+      document.getElementById("shippingFields").classList.toggle("hidden", selectedReward.type !== "PHYSICAL");
+      document.getElementById("modalFeedback").classList.add("hidden");
+      document.getElementById("confirmRedeemBtn").disabled = false;
+      document.getElementById("redeemModal").classList.remove("hidden");
+    }
+
+    function closeModal() {
+      document.getElementById("redeemModal").classList.add("hidden");
+      selectedReward = null;
+    }
+
+    async function confirmRedeem() {
+      if (!selectedReward) return;
+      const fb = document.getElementById("modalFeedback");
+      const btn = document.getElementById("confirmRedeemBtn");
+      const payload = { reward_id: selectedReward.id };
+      if (selectedReward.type === "PHYSICAL") {
+        payload.shipping_name = document.getElementById("shipName").value.trim();
+        payload.shipping_phone = document.getElementById("shipPhone").value.trim();
+        payload.shipping_address = document.getElementById("shipAddress").value.trim();
+        if (!payload.shipping_name || !payload.shipping_phone || !payload.shipping_address) {
+          fb.className = "rounded-xl p-3 text-xs bg-rose-500/15 border border-rose-500/40 text-rose-200";
+          fb.textContent = "กรุณากรอกชื่อ เบอร์โทร และที่อยู่จัดส่งให้ครบ";
+          fb.classList.remove("hidden");
+          return;
+        }
+      }
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/liff/redeem", {
+          method: "POST",
+          headers: apiHeaders(),
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        fb.classList.remove("hidden");
+        if (res.ok) {
+          fb.className = "rounded-xl p-3 text-xs bg-emerald-500/15 border border-emerald-500/40 text-emerald-200";
+          fb.innerHTML = data.digital_code
+            ? `แลกสำเร็จ! โค้ดของคุณคือ: <b class="text-white">${data.digital_code}</b>`
+            : "แลกสำเร็จ! แอดมินได้รับคำขอจัดส่งเรียบร้อยแล้ว";
+          await refreshAll();
+        } else {
+          fb.className = "rounded-xl p-3 text-xs bg-rose-500/15 border border-rose-500/40 text-rose-200";
+          fb.textContent = data.detail || "ไม่สามารถแลกของรางวัลได้";
+          btn.disabled = false;
+        }
+      } catch (e) {
+        btn.disabled = false;
+      }
+    }
+
+    function copyText(txt) {
+      if (navigator.clipboard) navigator.clipboard.writeText(txt);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>

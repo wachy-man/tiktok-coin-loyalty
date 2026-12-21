@@ -30,3 +30,7 @@ services:
         value: "7"
       - key: ADMIN_LINE_USER_ID
         sync: false
+      - key: LIFF_ID
+        sync: false
+      - key: LIFF_URL
+        sync: false

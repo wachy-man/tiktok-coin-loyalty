@@ -4,10 +4,11 @@ import logging
 from fastapi import APIRouter, Header, HTTPException, Request
 from sqlalchemy import select
 
+from app.config import settings
 from app.db import SessionLocal
 from app.models.link_job import LinkJob
 from app.models.user import User
-from app.services.line_service import reply_text, verify_line_signature
+from app.services.line_service import reply_messages, reply_text, verify_line_signature
 from app.services.tiktok_link_service import extract_tiktok_url, is_tiktok_url, normalize_tiktok_link
 
 logger = logging.getLogger(__name__)
@@ -22,6 +23,48 @@ def _get_or_create_user(db, line_user_id: str) -> User:
     db.add(user)
     db.flush()
     return user
+
+
+def _build_liff_flex(title: str, subtitle: str, button_label: str, liff_url: str, accent: str = "#10B981") -> dict:
+    return {
+        "type": "flex",
+        "altText": f"{title} - {subtitle}",
+        "contents": {
+            "type": "bubble",
+            "styles": {
+                "header": {"backgroundColor": "#0F172A"},
+                "body": {"backgroundColor": "#111827"},
+                "footer": {"backgroundColor": "#111827"},
+            },
+            "header": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "text", "text": title, "weight": "bold", "size": "lg", "color": "#FFFFFF"},
+                ],
+            },
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "spacing": "sm",
+                "contents": [
+                    {"type": "text", "text": subtitle, "wrap": True, "size": "sm", "color": "#CBD5E1"},
+                ],
+            },
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "button",
+                        "style": "primary",
+                        "color": accent,
+                        "action": {"type": "uri", "label": button_label, "uri": liff_url},
+                    }
+                ],
+            },
+        },
+    }
 
 
 @router.post("/line")
@@ -62,26 +105,32 @@ async def _handle_event(event: dict) -> None:
         await _handle_tiktok_link(reply_token, line_user_id, url)
         return
 
-    # Simple rich-menu text commands
-    if text == "ส่งลิงก์ TikTok":
-        await reply_text(reply_token, "ส่งลิงก์สินค้า TikTok มาได้เลยค่ะ เดี๋ยวระบบจะสร้างลิงก์แอฟฟิลิเอตให้")
+    # Rich-menu text commands
+    if text in ("ส่งลิงก์ TikTok", "ส่งลิงก์"):
+        await reply_text(reply_token, "วางลิงก์สินค้า TikTok ส่งมาในแชทนี้ได้เลยค่ะ เดี๋ยวระบบสร้างลิงก์แอฟฟิลิเอตให้ทันที")
         return
-    if text == "เช็กแต้ม":
+    if text in ("เช็กแต้ม", "เช็กยอดแต้ม"):
         await _handle_check_points(reply_token, line_user_id)
         return
-    if text == "เคลมออเดอร์":
-        await reply_text(reply_token, "พิมพ์เลข Order ID (ตัวอย่าง: 1234567890) เพื่อเคลมแต้มได้เลยค่ะ")
+    if text in ("เคลมออเดอร์", "เคลม Order ID"):
+        await reply_text(reply_token, "พิมพ์เลข Order ID (ตัวเลข 8-30 หลัก) ส่งมาในแชทนี้ หรือกรอกผ่านหน้า LIFF เพื่อเคลมแต้มได้เลยค่ะ")
         return
     if text == "แลกของรางวัล":
-        await reply_text(reply_token, "เมนูแลกของรางวัลกำลังเตรียมเปิดใช้งานเร็วๆ นี้ค่ะ ตอนนี้ยังสะสมแต้มได้ต่อเนื่อง")
+        liff_url = settings.resolved_liff_url
+        flex = _build_liff_flex(
+            "แลกของรางวัล Coin",
+            "ดูยอดแต้ม เคลม Order ID และเลือกแลกของรางวัลได้เลย (แต้มใช้แลกของรางวัลเท่านั้น ไม่สามารถแลกเป็นเงินสดได้)",
+            "เปิดหน้าแลกของรางวัล",
+            liff_url,
+            accent="#10B981",
+        )
+        await reply_messages(reply_token, [flex])
         return
 
     # If user sends an order-id-like number, try to claim
     if text.isdigit() and 8 <= len(text) <= 30:
         await _handle_claim_order(reply_token, line_user_id, text)
         return
-
-    # Otherwise keep silent to avoid spam.
 
 
 async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> None:
@@ -121,20 +170,20 @@ async def _handle_check_points(reply_token: str, line_user_id: str) -> None:
     db = SessionLocal()
     try:
         user = _get_or_create_user(db, line_user_id)
-        balance = get_balance(db, user.id)
         db.commit()
-    except Exception:
-        db.rollback()
-        logger.exception("Failed to check points")
-        await reply_text(reply_token, "ขออภัย เช็กแต้มไม่สำเร็จชั่วคราว ลองใหม่อีกครั้งนะคะ")
-        return
+        bal = get_balance(db, user.id)
     finally:
         db.close()
 
-    await reply_text(
-        reply_token,
-        f"ยอดแต้มของคุณ\n- ใช้ได้แล้ว: {balance['available_coins']} แต้ม\n- รอยืนยัน: {balance['pending_coins']} แต้ม",
+    liff_url = settings.resolved_liff_url
+    flex = _build_liff_flex(
+        "ยอดแต้ม Coin ของคุณ",
+        f"แต้มพร้อมใช้: {bal['available_coins']:,} Coin\nแต้มรอยืนยัน: {bal['pending_coins']:,} Coin",
+        "ดูประวัติ & แลกของรางวัล",
+        liff_url,
+        accent="#2563EB",
     )
+    await reply_messages(reply_token, [flex])
 
 
 async def _handle_claim_order(reply_token: str, line_user_id: str, order_id: str) -> None:
@@ -145,22 +194,22 @@ async def _handle_claim_order(reply_token: str, line_user_id: str, order_id: str
         user = _get_or_create_user(db, line_user_id)
         claim = claim_order_by_id(db, user, order_id)
         db.commit()
-        status = claim.status
+        status_text = claim.status
         note = claim.note or ""
     except Exception:
         db.rollback()
         logger.exception("Failed to claim order")
-        await reply_text(reply_token, "ขออภัย เคลมออเดอร์ไม่สำเร็จชั่วคราว ลองใหม่อีกครั้งนะคะ")
+        await reply_text(reply_token, "ขออภัย ตอนนี้เคลมออเดอร์ไม่ได้ชั่วคราว ลองใหม่อีกครั้งนะคะ")
         return
     finally:
         db.close()
 
-    if status == "matched":
-        msg = f"เคลมออเดอร์ {order_id} สำเร็จแล้วค่ะ ระบบจะคำนวณแต้มให้"
-    elif status == "pending":
-        msg = f"รับคำขอเคลมออเดอร์ {order_id} แล้วค่ะ ถ้าพบออเดอร์ในระบบจะจับคู่ให้อัตโนมัติ"
-    elif status == "duplicate":
-        msg = f"ออเดอร์ {order_id} นี้ถูกเคลมไว้แล้วค่ะ"
+    if status_text == "matched":
+        await reply_text(reply_token, f"จับคู่ออเดอร์ {order_id} สำเร็จแล้วค่ะ แต้มจะเข้าสถานะรอยืนยัน (Pending) ให้อัตโนมัติ")
+    elif status_text == "duplicate":
+        await reply_text(reply_token, f"ออเดอร์ {order_id} เคยถูกเคลมไปแล้วค่ะ")
     else:
-        msg = f"เคลมออเดอร์ {order_id} ไม่สำเร็จค่ะ {note}".strip()
-    await reply_text(reply_token, msg)
+        msg = f"รับเลข Order ID {order_id} ไว้แล้วค่ะ ระบบจะจับคู่ให้ทันทีเมื่อซิงก์รายการสั่งซื้อรอบถัดไป"
+        if note:
+            msg += f"\n({note})"
+        await reply_text(reply_token, msg)

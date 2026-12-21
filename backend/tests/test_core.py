@@ -1,5 +1,8 @@
-from app.services.tiktok_link_service import extract_product_id, extract_tiktok_url
+from fastapi.testclient import TestClient
+
+from app.main import app
 from app.services.coin_service import calculate_coins
+from app.services.tiktok_link_service import extract_product_id, extract_tiktok_url
 
 
 def test_extract_tiktok_url():
@@ -15,3 +18,20 @@ def test_extract_product_id_from_query():
 def test_calculate_coins():
     # 100 commission * 10% * 1.0 = 10 coins
     assert calculate_coins(100) == 10
+
+
+def test_liff_page_and_config():
+    with TestClient(app) as client:
+        r_cfg = client.get("/api/liff/config")
+        assert r_cfg.status_code == 200
+        assert "liff_url" in r_cfg.json()
+
+        r_html = client.get("/liff")
+        assert r_html.status_code == 200
+        assert "TikTok Coin Loyalty" in r_html.text
+
+        r_me = client.get("/api/liff/me", headers={"X-Line-User-Id": "test-liff-user"})
+        assert r_me.status_code == 200
+        data = r_me.json()
+        assert data["balance"]["available_coins"] == 0
+        assert data["balance"]["pending_coins"] == 0

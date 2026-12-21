@@ -7,13 +7,15 @@ class Settings(BaseSettings):
     app_name: str = "TikTok Coin Loyalty"
     app_env: str = "dev"
     app_debug: bool = True
-    app_base_url: str = "http://localhost:8000"
+    app_base_url: str = "https://tiktok-coin-loyalty.onrender.com"
 
     database_url: str = "sqlite:///./local.db"
 
     line_channel_id: str = ""
     line_channel_secret: str = ""
     line_channel_access_token: str = ""
+    liff_id: str = ""
+    liff_url: str = ""
 
     worker_api_key: str = "change-me-worker-key"
 
@@ -23,6 +25,14 @@ class Settings(BaseSettings):
     return_window_days: int = 7
 
     admin_line_user_id: str = ""
+
+    @property
+    def resolved_liff_url(self) -> str:
+        if self.liff_url:
+            return self.liff_url
+        if self.liff_id:
+            return f"https://liff.line.me/{self.liff_id}"
+        return f"{self.app_base_url.rstrip('/')}/liff"
 
 
 settings = Settings()

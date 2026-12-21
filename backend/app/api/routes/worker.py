@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_worker_api_key
 from app.db import get_db, transaction
 from app.models.link_job import LinkJob
-from app.models.order import AffiliateOrder
 from app.models.user import User
-from app.services.line_service import push_text
+from app.services.line_service import push_messages, push_text
+from app.services.notification_service import notify_admin
 from app.services.order_service import upsert_affiliate_order
 
 router = APIRouter(prefix="/api/worker", tags=["worker"], dependencies=[Depends(require_worker_api_key)])
@@ -18,25 +18,76 @@ router = APIRouter(prefix="/api/worker", tags=["worker"], dependencies=[Depends(
 
 class CompleteJobPayload(BaseModel):
     job_id: int
+    status: str  # "completed" | "failed"
     affiliate_link: str | None = None
     error_message: str | None = None
-    status: str = "completed"  # completed | failed
 
 
 class SyncOrdersPayload(BaseModel):
     orders: list[dict]
 
 
-@router.get("/next-job")
-def next_job(worker_id: str = "worker-1", db: Session = Depends(get_db)):
-    """Return next pending job and lock it. Simple portable lock (MVP)."""
-    with transaction(db):
-        query = select(LinkJob).where(LinkJob.status == "pending").order_by(LinkJob.created_at.asc()).limit(1)
-        # Postgres: prevent double-claim by concurrent workers
-        if db.bind and db.bind.dialect.name != "sqlite":
-            query = query.with_for_update(skip_locked=True)
+def _affiliate_flex(affiliate_link: str, product_id: str | None) -> dict:
+    subtitle = (
+        f"รหัสสินค้า: {product_id}\nกดซื้อผ่านลิงก์นี้แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+        if product_id
+        else "กดซื้อผ่านลิงก์นี้แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+    )
+    return {
+        "type": "flex",
+        "altText": f"ลิงก์แอฟฟิลิเอตพร้อมแล้วค่ะ: {affiliate_link}",
+        "contents": {
+            "type": "bubble",
+            "styles": {
+                "header": {"backgroundColor": "#0F172A"},
+                "body": {"backgroundColor": "#111827"},
+                "footer": {"backgroundColor": "#111827"},
+            },
+            "header": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "text", "text": "ลิงก์สินค้าพร้อมแล้ว!", "weight": "bold", "size": "lg", "color": "#22D3EE"},
+                ],
+            },
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "text", "text": subtitle, "wrap": True, "size": "sm", "color": "#E2E8F0"},
+                ],
+            },
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "button",
+                        "style": "primary",
+                        "color": "#06B6D4",
+                        "action": {"type": "uri", "label": "ไปซื้อสินค้าที่ TikTok", "uri": affiliate_link},
+                    }
+                ],
+            },
+        },
+    }
 
-        job = db.execute(query).scalars().first()
+
+@router.get("/next-job")
+def next_job(worker_id: str = "openbot-worker", db: Session = Depends(get_db)):
+    """Fetch 1 pending link job with lock to prevent duplicate processing."""
+    with transaction(db):
+        job = (
+            db.execute(
+                select(LinkJob)
+                .where(LinkJob.status == "pending")
+                .order_by(LinkJob.id.asc())
+                .limit(1)
+                .with_for_update(skip_locked=True)
+            )
+            .scalars()
+            .first()
+        )
         if not job:
             return {"job": None}
 
@@ -81,9 +132,18 @@ async def complete_job(payload: CompleteJobPayload, db: Session = Depends(get_db
     user = db.execute(select(User).where(User.id == job.user_id)).scalar_one_or_none()
     if user:
         if job.status == "completed":
-            await push_text(user.line_user_id, f"ลิงก์แอฟฟิลิเอตพร้อมแล้วค่ะ\n{job.affiliate_link}")
+            await push_messages(user.line_user_id, [_affiliate_flex(job.affiliate_link, job.product_id)])
         else:
             await push_text(user.line_user_id, "ขออภัยค่ะ สร้างลิงก์ไม่สำเร็จในรอบนี้ เดี๋ยวลองใหม่ให้อีกครั้ง")
+
+    if job.status == "failed":
+        with transaction(db):
+            await notify_admin(
+                db,
+                f"Worker job #{job.id} failed: {job.error_message}",
+                event_type="worker_error",
+                payload={"job_id": job.id, "error": job.error_message},
+            )
 
     return {"ok": True, "job_id": job.id, "status": job.status}
 

@@ -15,11 +15,10 @@ LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
 
 
 def verify_line_signature(body: bytes, signature: str | None) -> bool:
-    """Verify LINE webhook signature. Returns False when secret/signature missing or invalid."""
     if not settings.line_channel_secret or not signature:
         return False
-    mac = hmac.new(settings.line_channel_secret.encode("utf-8"), body, hashlib.sha256).digest()
-    expected = base64.b64encode(mac).decode("utf-8")
+    digest = hmac.new(settings.line_channel_secret.encode("utf-8"), body, hashlib.sha256).digest()
+    expected = base64.b64encode(digest).decode("utf-8")
     return hmac.compare_digest(expected, signature)
 
 
@@ -58,6 +57,18 @@ async def push_text(to_line_user_id: str, text: str) -> None:
         logger.warning("LINE_CHANNEL_ACCESS_TOKEN not set; skip push")
         return
     payload = {"to": to_line_user_id, "messages": [{"type": "text", "text": text[:5000]}]}
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(LINE_PUSH_URL, headers=_auth_headers(), json=payload)
+        if resp.is_error:
+            logger.error("LINE push failed: %s %s", resp.status_code, resp.text)
+
+
+async def push_messages(to_line_user_id: str, messages: list[dict[str, Any]]) -> None:
+    """Push Flex/rich messages for important events (e.g. completed affiliate link)."""
+    if not settings.line_channel_access_token:
+        logger.warning("LINE_CHANNEL_ACCESS_TOKEN not set; skip push")
+        return
+    payload = {"to": to_line_user_id, "messages": messages[:5]}
     async with httpx.AsyncClient(timeout=10.0) as client:
         resp = await client.post(LINE_PUSH_URL, headers=_auth_headers(), json=payload)
         if resp.is_error:
