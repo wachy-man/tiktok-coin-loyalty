@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: tiktok-coin-loyalty-api
+    env: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: APP_DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: LINE_CHANNEL_ID
+        sync: false
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
+      - key: WORKER_API_KEY
+        sync: false
+      - key: CASHBACK_PERCENTAGE
+        value: "0.10"
+      - key: COIN_RATE
+        value: "1.0"
+      - key: RETURN_WINDOW_DAYS
+        value: "7"
+      - key: ADMIN_LINE_USER_ID
+        sync: false
