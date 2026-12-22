@@ -12,7 +12,7 @@ copy .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
-เปิดเช็ก: `http://localhost:8000/health`
+เปิดเช็ค: `http://localhost:8000/health`
 
 ## Endpoint หลัก
 - `POST /webhook/line` - รับ LINE webhook (ตรวจ signature, รับลิงก์ TikTok, สร้าง link_jobs, ตอบด้วย Reply Token)

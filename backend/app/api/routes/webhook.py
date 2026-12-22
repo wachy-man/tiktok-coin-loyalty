@@ -117,7 +117,7 @@ async def _handle_event(event: dict) -> None:
             "หมายเหตุ: แต้ม Coin ใช้แลกของรางวัลในระบบเท่านั้น (ไม่แลกเป็นเงินสด)",
         )
         return
-    if text in ("เช็กแต้ม", "เช็กยอดแต้ม"):
+    if text in ("เช็คแต้ม", "เช็คยอดแต้ม", "เช็กแต้ม", "เช็กยอดแต้ม"):
         await _handle_check_points(reply_token, line_user_id)
         return
     if text in ("เคลมออเดอร์", "เคลม Order ID"):
