@@ -107,7 +107,15 @@ async def _handle_event(event: dict) -> None:
 
     # Rich-menu text commands
     if text in ("ส่งลิงก์ TikTok", "ส่งลิงก์"):
-        await reply_text(reply_token, "วางลิงก์สินค้า TikTok ส่งมาในแชทนี้ได้เลยค่ะ เดี๋ยวระบบสร้างลิงก์แอฟฟิลิเอตให้ทันที")
+        await reply_text(
+            reply_token,
+            "วิธีรับลิงก์ซื้อสินค้า TikTok (รับ Coin)\n"
+            "1) คัดลอกลิงก์สินค้าจาก TikTok แล้ววางส่งมาในแชทนี้\n"
+            "2) ระบบจะส่งลิงก์สำหรับกดซื้อกลับให้คุณ\n"
+            "3) ซื้อผ่านลิงก์นั้น แล้วกดเมนู “เคลม Order ID” เพื่อส่งเลขคำสั่งซื้อ\n"
+            "4) เมื่อออเดอร์สำเร็จและพ้นช่วงคืนสินค้า แต้ม Coin จะพร้อมใช้แลกของรางวัลได้\n"
+            "หมายเหตุ: แต้ม Coin ใช้แลกของรางวัลในระบบเท่านั้น (ไม่แลกเป็นเงินสด)",
+        )
         return
     if text in ("เช็กแต้ม", "เช็กยอดแต้ม"):
         await _handle_check_points(reply_token, line_user_id)
