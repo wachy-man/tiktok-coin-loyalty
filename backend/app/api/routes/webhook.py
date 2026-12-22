@@ -9,7 +9,7 @@ from app.db import SessionLocal
 from app.models.link_job import LinkJob
 from app.models.user import User
 from app.services.line_service import reply_messages, reply_text, verify_line_signature
-from app.services.tiktok_link_service import extract_tiktok_url, is_tiktok_url, normalize_tiktok_link
+from app.services.tiktok_link_service import build_affiliate_link, extract_tiktok_url, is_tiktok_url, normalize_tiktok_link
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/webhook", tags=["webhook"])
@@ -133,6 +133,52 @@ async def _handle_event(event: dict) -> None:
         return
 
 
+def _affiliate_link_flex(affiliate_link: str, product_id: str | None) -> dict:
+    subtitle = (
+        f"รหัสสินค้า: {product_id}\nกดปุ่มด้านล่างเพื่อไปหน้าสินค้า แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+        if product_id
+        else "กดปุ่มด้านล่างเพื่อไปหน้าสินค้า แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+    )
+    return {
+        "type": "flex",
+        "altText": f"ลิงก์สินค้าพร้อมแล้ว: {affiliate_link}",
+        "contents": {
+            "type": "bubble",
+            "styles": {
+                "header": {"backgroundColor": "#0F172A"},
+                "body": {"backgroundColor": "#111827"},
+                "footer": {"backgroundColor": "#111827"},
+            },
+            "header": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "text", "text": "ลิงก์สินค้าพร้อมแล้ว!", "weight": "bold", "size": "lg", "color": "#22D3EE"},
+                ],
+            },
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "text", "text": subtitle, "wrap": True, "size": "sm", "color": "#E2E8F0"},
+                ],
+            },
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "button",
+                        "style": "primary",
+                        "color": "#06B6D4",
+                        "action": {"type": "uri", "label": "เปิดลิงก์สินค้า TikTok", "uri": affiliate_link},
+                    }
+                ],
+            },
+        },
+    }
+
+
 async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> None:
     normalized = await normalize_tiktok_link(url)
 
@@ -147,8 +193,26 @@ async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> 
             status="pending",
         )
         db.add(job)
+        db.flush()
+
+        affiliate_link = None
+        if settings.auto_complete_link_jobs:
+            affiliate_link = build_affiliate_link(
+                normalized_url=normalized["normalized_url"],
+                original_url=normalized["original_url"],
+                product_id=normalized.get("product_id"),
+                template=settings.affiliate_link_template,
+            )
+            job.status = "completed"
+            job.affiliate_link = affiliate_link
+            from datetime import datetime, timezone
+            job.completed_at = datetime.now(timezone.utc)
+            job.locked_by = "system-auto"
+            job.locked_at = datetime.now(timezone.utc)
+
         db.commit()
         job_id = job.id
+        product_id = normalized.get("product_id")
     except Exception:
         db.rollback()
         logger.exception("Failed to create link job")
@@ -157,7 +221,11 @@ async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> 
     finally:
         db.close()
 
-    product_note = f" (สินค้า {normalized['product_id']})" if normalized.get("product_id") else ""
+    if affiliate_link:
+        await reply_messages(reply_token, [_affiliate_link_flex(affiliate_link, product_id)])
+        return
+
+    product_note = f" (สินค้า {product_id})" if product_id else ""
     await reply_text(
         reply_token,
         f"รับลิงก์แล้วค่ะ{product_note} กำลังสร้างลิงก์แอฟฟิลิเอตให้ เดี๋ยวส่งกลับมาให้นะคะ (งาน #{job_id})",

@@ -19,6 +19,14 @@ class Settings(BaseSettings):
 
     worker_api_key: str = "change-me-worker-key"
 
+    # Link delivery
+    # When true, the webhook completes link jobs immediately with a generated link
+    # (no external RPA worker needed). Set false when using the OpenBot Showcase-Linker worker.
+    auto_complete_link_jobs: bool = True
+    # Optional template for affiliate links, e.g. "https://www.tiktok.com/view/product/{product_id}"
+    # Supported placeholders: {product_id}, {normalized_url}, {original_url}
+    affiliate_link_template: str = ""
+
     # Business rules (configurable, never hardcoded in business logic)
     cashback_percentage: float = 0.10
     coin_rate: float = 1.0

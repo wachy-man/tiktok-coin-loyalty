@@ -70,3 +70,27 @@ async def normalize_tiktok_link(url: str) -> dict:
         "normalized_url": final_url,
         "product_id": product_id,
     }
+
+
+def build_affiliate_link(*, normalized_url: str, original_url: str, product_id: str | None, template: str = "") -> str:
+    """Build the link to send back to the user.
+
+    If an affiliate_link_template is configured, use it (supports {product_id}, {normalized_url}, {original_url}).
+    Otherwise fall back to a clean product URL when we have a product_id, or the normalized URL.
+    """
+    if template:
+        try:
+            return template.format(
+                product_id=product_id or "",
+                normalized_url=normalized_url,
+                original_url=original_url,
+            )
+        except Exception:
+            pass
+
+    if product_id:
+        # Default: direct TikTok product view link (works as a share/buy link)
+        return f"https://www.tiktok.com/view/product/{product_id}"
+
+    # Fallback: return the normalized/original link
+    return normalized_url or original_url
