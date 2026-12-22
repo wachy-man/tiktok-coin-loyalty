@@ -20,9 +20,10 @@ class Settings(BaseSettings):
     worker_api_key: str = "change-me-worker-key"
 
     # Link delivery
-    # When true, the webhook completes link jobs immediately with a generated link
-    # (no external RPA worker needed). Set false when using the OpenBot Showcase-Linker worker.
-    auto_complete_link_jobs: bool = True
+    # Default flow: queue a job for the OpenBot Showcase-Linker worker (B4-Admin Tiktok)
+    # to add the product to the channel's TikTok Showcase and return the real link.
+    # When true, the webhook completes link jobs immediately with a generated link (legacy fallback).
+    auto_complete_link_jobs: bool = False
     # Optional template for affiliate links, e.g. "https://www.tiktok.com/view/product/{product_id}"
     # Supported placeholders: {product_id}, {normalized_url}, {original_url}
     affiliate_link_template: str = ""

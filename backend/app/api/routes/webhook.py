@@ -235,7 +235,7 @@ async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> 
     product_note = f" (สินค้า {product_id})" if product_id else ""
     await reply_text(
         reply_token,
-        f"รับลิงก์แล้วค่ะ{product_note} กำลังสร้างลิงก์แอฟฟิลิเอตให้ เดี๋ยวส่งกลับมาให้นะคะ (งาน #{job_id})",
+        f"รับลิงก์แล้วค่ะ{product_note} กำลังเพิ่มสินค้าไว้ใน Showcase และสร้างลิงก์ให้ เดี๋ยวส่งลิงก์กลับมาให้นะคะ (งาน #{job_id})",
     )
 
 
