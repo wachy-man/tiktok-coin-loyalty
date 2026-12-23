@@ -107,11 +107,25 @@ def next_job(worker_id: str = "openbot-worker", db: Session = Depends(get_db)):
         }
 
 
+NOT_ELIGIBLE_MARKERS = ("not_eligible", "cannot_add", "not supported", "showcase_rejected", "ineligible")
+NOT_ELIGIBLE_MESSAGE = "ขออภัยครับ สินค้านี้ไม่สามารถเข้าร่วมรายการรับ Coin ได้ในขณะนี้ รบกวนคุณลูกค้าเลือกลิงก์สินค้าอื่นแล้วส่งเข้ามาใหม่อีกครั้งนะครับ"
+
+
+def _is_not_eligible_failure(status: str, error_message: str | None) -> bool:
+    normalized_status = (status or "").strip().lower()
+    if normalized_status in {"not_eligible", "rejected", "cannot_add", "ineligible"}:
+        return True
+    msg = (error_message or "").strip().lower()
+    return any(marker in msg for marker in NOT_ELIGIBLE_MARKERS)
+
+
 @router.post("/complete-job")
 async def complete_job(payload: CompleteJobPayload, db: Session = Depends(get_db)):
     job = db.execute(select(LinkJob).where(LinkJob.id == payload.job_id)).scalar_one_or_none()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+
+    not_eligible = _is_not_eligible_failure(payload.status, payload.error_message)
 
     if payload.status == "completed":
         if not payload.affiliate_link:
@@ -119,6 +133,10 @@ async def complete_job(payload: CompleteJobPayload, db: Session = Depends(get_db
         job.status = "completed"
         job.affiliate_link = payload.affiliate_link
         job.error_message = None
+        job.completed_at = datetime.now(timezone.utc)
+    elif not_eligible:
+        job.status = "not_eligible"
+        job.error_message = payload.error_message or "Product not eligible for showcase"
         job.completed_at = datetime.now(timezone.utc)
     else:
         job.status = "failed"
@@ -133,6 +151,8 @@ async def complete_job(payload: CompleteJobPayload, db: Session = Depends(get_db
     if user:
         if job.status == "completed":
             await push_messages(user.line_user_id, [_affiliate_flex(job.affiliate_link, job.product_id)])
+        elif job.status == "not_eligible":
+            await push_text(user.line_user_id, NOT_ELIGIBLE_MESSAGE)
         else:
             await push_text(user.line_user_id, "ขออภัยค่ะ สร้างลิงก์ไม่สำเร็จในรอบนี้ เดี๋ยวลองใหม่ให้อีกครั้ง")
 

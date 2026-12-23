@@ -17,7 +17,7 @@ class LinkJob(Base):
     product_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
 
     status: Mapped[str] = mapped_column(String(32), index=True, nullable=False, default="pending")
-    # pending | processing | completed | failed
+    # pending | processing | completed | failed | not_eligible
 
     affiliate_link: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

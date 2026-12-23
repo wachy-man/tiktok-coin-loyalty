@@ -187,12 +187,53 @@ def _affiliate_link_flex(affiliate_link: str, product_id: str | None) -> dict:
     }
 
 
+def _find_existing_showcase_link(db, normalized: dict) -> str | None:
+    """Return an existing affiliate link if this product is already in Showcase."""
+    product_id = (normalized.get("product_id") or "").strip() or None
+    normalized_url = (normalized.get("normalized_url") or "").strip() or None
+
+    conditions = []
+    if product_id:
+        conditions.append(LinkJob.product_id == product_id)
+    if normalized_url:
+        conditions.append(LinkJob.normalized_url == normalized_url)
+    if not conditions:
+        return None
+
+    from sqlalchemy import or_
+
+    job = (
+        db.execute(
+            select(LinkJob)
+            .where(LinkJob.status == "completed")
+            .where(LinkJob.affiliate_link.is_not(None))
+            .where(or_(*conditions))
+            .order_by(LinkJob.completed_at.desc().nullslast(), LinkJob.id.desc())
+            .limit(1)
+        )
+        .scalars()
+        .first()
+    )
+    if job and job.affiliate_link:
+        return job.affiliate_link
+    return None
+
+
 async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> None:
     normalized = await normalize_tiktok_link(url)
 
     db = SessionLocal()
     try:
         user = _get_or_create_user(db, line_user_id)
+
+        # If this product is already in Showcase, reuse the existing affiliate link immediately.
+        existing_link = _find_existing_showcase_link(db, normalized)
+        if existing_link:
+            db.commit()
+            product_id = (normalized.get("product_id") or "").strip() or None
+            await reply_messages(reply_token, [_affiliate_link_flex(existing_link, product_id)])
+            return
+
         job = LinkJob(
             user_id=user.id,
             original_url=normalized["original_url"],
