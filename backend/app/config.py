@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     # Supported placeholders: {product_id}, {normalized_url}, {original_url}
     affiliate_link_template: str = ""
 
+    # Instant trigger to the OpenBot webhook routine that wakes the Showcase-Linker worker.
+    # Both values are secrets/URLs and must come from .env (never hardcode).
+    openbot_trigger_url: str = ""
+    openbot_trigger_secret: str = ""
+    openbot_trigger_event_type: str = "link_job.created"
+
     # Business rules (configurable, never hardcoded in business logic)
     cashback_percentage: float = 0.10
     coin_rate: float = 1.0

@@ -9,6 +9,7 @@ from app.db import SessionLocal
 from app.models.link_job import LinkJob
 from app.models.user import User
 from app.services.line_service import reply_messages, reply_text, verify_line_signature
+from app.services.openbot_trigger_service import trigger_showcase_worker
 from app.services.tiktok_link_service import build_affiliate_link, extract_tiktok_url, is_tiktok_url, normalize_tiktok_link
 
 logger = logging.getLogger(__name__)
@@ -236,6 +237,14 @@ async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> 
     await reply_text(
         reply_token,
         f"รับลิงก์แล้วค่ะ{product_note} กำลังเพิ่มสินค้าไว้ใน Showcase และสร้างลิงก์ให้ เดี๋ยวส่งลิงก์กลับมาให้นะคะ",
+    )
+
+    # Wake the OpenBot Showcase-Linker worker right away (best-effort, never blocks the reply above)
+    await trigger_showcase_worker(
+        job_id=job_id,
+        product_id=product_id,
+        original_url=normalized["original_url"],
+        normalized_url=normalized["normalized_url"],
     )
 
 
