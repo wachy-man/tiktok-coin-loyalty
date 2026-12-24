@@ -35,3 +35,12 @@ def test_liff_page_and_config():
         data = r_me.json()
         assert data["balance"]["available_coins"] == 0
         assert data["balance"]["pending_coins"] == 0
+
+
+def test_strict_product_id():
+    from app.services.tiktok_link_service import extract_strict_product_id as f
+    assert f('https://www.tiktok.com/view/product/1729957803977837407?x=1') == '1729957803977837407'
+    assert f('https://www.tiktok.com/@user/video/7300000000000000000') is None
+    assert f('https://www.tiktok.com/@wachy_ai') is None
+    assert f('https://shop.tiktok.com/view/product/123?product_id=999') == '999'
+

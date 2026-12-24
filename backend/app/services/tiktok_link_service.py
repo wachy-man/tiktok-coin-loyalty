@@ -62,10 +62,29 @@ def extract_product_id(url: str) -> str | None:
     return None
 
 
+def extract_strict_product_id(url: str) -> str | None:
+    """Product id only from real product patterns (not video ids)."""
+    if not url:
+        return None
+    parsed = urlparse(url)
+    qs = parse_qs(parsed.query)
+    if qs.get("product_id"):
+        return qs["product_id"][0]
+    m = re.search(r"/(?:view/)?product/(\d+)", parsed.path) or re.search(r"/pdp/(?:[^/]+/)?(\d{8,})", parsed.path)
+    return m.group(1) if m else None
+
+
+def extract_any_url(text: str) -> str | None:
+    m = re.search(r"(https?://[^\s]+)", text or "")
+    return m.group(1).rstrip(").,>\"'") if m else None
+
+
 async def normalize_tiktok_link(url: str) -> dict:
     final_url = await unshorten_url(url)
     product_id = extract_product_id(final_url) or extract_product_id(url)
+    strict_id = extract_strict_product_id(final_url) or extract_strict_product_id(url)
     return {
+        "is_product": bool(strict_id),
         "original_url": url,
         "normalized_url": final_url,
         "product_id": product_id,

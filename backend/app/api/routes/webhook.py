@@ -10,10 +10,15 @@ from app.models.link_job import LinkJob
 from app.models.user import User
 from app.services.line_service import reply_messages, reply_text, verify_line_signature
 from app.services.openbot_trigger_service import trigger_showcase_worker
-from app.services.tiktok_link_service import build_affiliate_link, extract_tiktok_url, is_tiktok_url, normalize_tiktok_link
+from app.services.tiktok_link_service import build_affiliate_link, extract_any_url, extract_tiktok_url, is_tiktok_url, normalize_tiktok_link
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/webhook", tags=["webhook"])
+
+NOT_TIKTOK_PRODUCT_MSG = (
+    "ลิงก์นี้ไม่ใช่ลิงก์สินค้าของ TikTok ค่ะ รบกวนกดแชร์สินค้าจากแอป TikTok "
+    "(TikTok Shop) แล้วคัดลอกลิงก์มาส่งใหม่อีกครั้งนะคะ"
+)
 
 
 def _get_or_create_user(db, line_user_id: str) -> User:
@@ -104,6 +109,9 @@ async def _handle_event(event: dict) -> None:
     url = extract_tiktok_url(text)
     if url and is_tiktok_url(url):
         await _handle_tiktok_link(reply_token, line_user_id, url)
+        return
+    if not url and extract_any_url(text):
+        await reply_text(reply_token, NOT_TIKTOK_PRODUCT_MSG)
         return
 
     # Rich-menu text commands
@@ -221,6 +229,9 @@ def _find_existing_showcase_link(db, normalized: dict) -> str | None:
 
 async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> None:
     normalized = await normalize_tiktok_link(url)
+    if not normalized.get("is_product"):
+        await reply_text(reply_token, NOT_TIKTOK_PRODUCT_MSG)
+        return
 
     db = SessionLocal()
     try:
