@@ -16,8 +16,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/webhook", tags=["webhook"])
 
 NOT_TIKTOK_PRODUCT_MSG = (
-    "ลิงก์นี้ไม่ใช่ลิงก์สินค้าของ TikTok ค่ะ รบกวนกดแชร์สินค้าจากแอป TikTok "
-    "(TikTok Shop) แล้วคัดลอกลิงก์มาส่งใหม่อีกครั้งนะคะ"
+    "ลิงก์นี้ไม่ใช่ลิงก์สินค้าของ TikTok ครับ รบกวนกดแชร์สินค้าจากแอป TikTok "
+    "(TikTok Shop) แล้วคัดลอกลิงก์มาส่งใหม่อีกครั้งนะครับ"
 )
 
 
@@ -129,7 +129,7 @@ async def _handle_event(event: dict) -> None:
         await _handle_check_points(reply_token, line_user_id)
         return
     if text in ("เคลมออเดอร์", "เคลม Order ID"):
-        await reply_text(reply_token, "พิมพ์เลข Order ID (ตัวเลข 8-30 หลัก) ส่งมาในแชทนี้ หรือกรอกผ่านหน้า LIFF เพื่อเคลมแต้มได้เลยค่ะ")
+        await reply_text(reply_token, "พิมพ์เลข Order ID (ตัวเลข 8-30 หลัก) ส่งมาในแชทนี้ หรือกรอกผ่านหน้า LIFF เพื่อเคลมแต้มได้เลยครับ")
         return
     if text == "แลกของรางวัล":
         liff_url = settings.resolved_liff_url
@@ -151,9 +151,9 @@ async def _handle_event(event: dict) -> None:
 
 def _affiliate_link_flex(affiliate_link: str, product_id: str | None) -> dict:
     subtitle = (
-        f"รหัสสินค้า: {product_id}\nกดปุ่มด้านล่างเพื่อไปหน้าสินค้า แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+        f"รหัสสินค้า: {product_id}\nกดปุ่มด้านล่างเพื่อไปหน้าสินค้า แล้วนำ Order ID มาเคลมรับ Coin ได้เลยครับ"
         if product_id
-        else "กดปุ่มด้านล่างเพื่อไปหน้าสินค้า แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+        else "กดปุ่มด้านล่างเพื่อไปหน้าสินค้า แล้วนำ Order ID มาเคลมรับ Coin ได้เลยครับ"
     )
     return {
         "type": "flex",
@@ -276,7 +276,7 @@ async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> 
     except Exception:
         db.rollback()
         logger.exception("Failed to create link job")
-        await reply_text(reply_token, "ขออภัย ตอนนี้รับลิงก์ไม่ได้ชั่วคราว ลองส่งใหม่อีกครั้งนะคะ")
+        await reply_text(reply_token, "ขออภัย ตอนนี้รับลิงก์ไม่ได้ชั่วคราว ลองส่งใหม่อีกครั้งนะครับ")
         return
     finally:
         db.close()
@@ -288,7 +288,7 @@ async def _handle_tiktok_link(reply_token: str, line_user_id: str, url: str) -> 
     product_note = f" (สินค้า {product_id})" if product_id else ""
     await reply_text(
         reply_token,
-        f"รับลิงก์แล้วค่ะ{product_note} กำลังเพิ่มสินค้าไว้ใน Showcase และสร้างลิงก์ให้ เดี๋ยวส่งลิงก์กลับมาให้นะคะ",
+        f"รับลิงก์แล้วครับ{product_note} กำลังเพิ่มสินค้าไว้ใน Showcase และสร้างลิงก์ให้ เดี๋ยวส่งลิงก์กลับมาให้นะครับ",
     )
 
     # Wake the OpenBot Showcase-Linker worker right away (best-effort, never blocks the reply above)
@@ -335,17 +335,17 @@ async def _handle_claim_order(reply_token: str, line_user_id: str, order_id: str
     except Exception:
         db.rollback()
         logger.exception("Failed to claim order")
-        await reply_text(reply_token, "ขออภัย ตอนนี้เคลมออเดอร์ไม่ได้ชั่วคราว ลองใหม่อีกครั้งนะคะ")
+        await reply_text(reply_token, "ขออภัย ตอนนี้เคลมออเดอร์ไม่ได้ชั่วคราว ลองใหม่อีกครั้งนะครับ")
         return
     finally:
         db.close()
 
     if status_text == "matched":
-        await reply_text(reply_token, f"จับคู่ออเดอร์ {order_id} สำเร็จแล้วค่ะ แต้มจะเข้าสถานะรอยืนยัน (Pending) ให้อัตโนมัติ")
+        await reply_text(reply_token, f"จับคู่ออเดอร์ {order_id} สำเร็จแล้วครับ แต้มจะเข้าสถานะรอยืนยัน (Pending) ให้อัตโนมัติ")
     elif status_text == "duplicate":
-        await reply_text(reply_token, f"ออเดอร์ {order_id} เคยถูกเคลมไปแล้วค่ะ")
+        await reply_text(reply_token, f"ออเดอร์ {order_id} เคยถูกเคลมไปแล้วครับ")
     else:
-        msg = f"รับเลข Order ID {order_id} ไว้แล้วค่ะ ระบบจะจับคู่ให้ทันทีเมื่อซิงก์รายการสั่งซื้อรอบถัดไป"
+        msg = f"รับเลข Order ID {order_id} ไว้แล้วครับ ระบบจะจับคู่ให้ทันทีเมื่อซิงก์รายการสั่งซื้อรอบถัดไป"
         if note:
             msg += f"\n({note})"
         await reply_text(reply_token, msg)

@@ -29,13 +29,13 @@ class SyncOrdersPayload(BaseModel):
 
 def _affiliate_flex(affiliate_link: str, product_id: str | None) -> dict:
     subtitle = (
-        f"รหัสสินค้า: {product_id}\nกดซื้อผ่านลิงก์นี้แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+        f"รหัสสินค้า: {product_id}\nกดซื้อผ่านลิงก์นี้แล้วนำ Order ID มาเคลมรับ Coin ได้เลยครับ"
         if product_id
-        else "กดซื้อผ่านลิงก์นี้แล้วนำ Order ID มาเคลมรับ Coin ได้เลยค่ะ"
+        else "กดซื้อผ่านลิงก์นี้แล้วนำ Order ID มาเคลมรับ Coin ได้เลยครับ"
     )
     return {
         "type": "flex",
-        "altText": f"ลิงก์แอฟฟิลิเอตพร้อมแล้วค่ะ: {affiliate_link}",
+        "altText": f"ลิงก์แอฟฟิลิเอตพร้อมแล้วครับ: {affiliate_link}",
         "contents": {
             "type": "bubble",
             "styles": {
@@ -154,7 +154,7 @@ async def complete_job(payload: CompleteJobPayload, db: Session = Depends(get_db
         elif job.status == "not_eligible":
             await push_text(user.line_user_id, NOT_ELIGIBLE_MESSAGE)
         else:
-            await push_text(user.line_user_id, "ขออภัยค่ะ สร้างลิงก์ไม่สำเร็จในรอบนี้ เดี๋ยวลองใหม่ให้อีกครั้ง")
+            await push_text(user.line_user_id, "ขออภัยครับ สร้างลิงก์ไม่สำเร็จในรอบนี้ เดี๋ยวลองใหม่ให้อีกครั้ง")
 
     if job.status == "failed":
         with transaction(db):
